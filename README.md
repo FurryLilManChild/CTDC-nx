@@ -54,11 +54,18 @@ work time, Crazy Box, options, saving and loading, and records.
 
 ## Playing
 
-- The Switch's buttons stand in for the Dreamcast controller's, with Plus as Start. The
-  triggers are either fully pressed or not at all. The controls menu shows and changes the
-  layout.
-- **Minus** opens the port menu: controls, frame counter, screen shape, volume, translucency,
-  resolution in game, CPU, GPU and memory clocks, and quitting.
+- **Minus** opens the port menu. Use **Screen** to switch between **4:3** and **Stretch**.
+  Stretch fills the display horizontally and keeps the same camera view. New Switch
+  installations start with Stretch. Saved screen settings are preserved.
+- **Easy Controls** is on for new Switch installations. If you already have saved options
+  or bindings, turn it on in the port menu. Use the game's default Dreamcast controller type.
+  - **A** starts the game and confirms selections. **B** goes back. **Plus** pauses.
+  - **ZR** selects Drive and accelerates. **ZL** brakes and selects Reverse. Keep holding
+    it through the stop to back up. Hold both triggers to stay stopped at a pickup.
+- Turn **Easy Controls** off for manual shifting and your full custom layout. While it is
+  on, it takes over A, B, Plus, ZL and ZR. Your saved bindings stay on disk.
+- The port menu also has the frame counter, volume, translucency, in-game resolution,
+  CPU, GPU and memory clocks, and the option to quit.
 
 ## Reporting problems
 
@@ -83,6 +90,10 @@ It needs `games/crazytaxi/extracted/fs/1ST_READ.BIN` from your own disc, and wri
 `out/sd/switch/crazytaxi/`. dream-recomp stays on its pinned commit; this project's changes to it
 are the patches in `patches/dream-recomp/`, applied by the build. `CLAUDE.md` and
 `docs/progress-log.md` have the details and the history.
+
+Run `bash switch/tests/run.sh` on Linux with a C++20 compiler and the submodule
+initialized to test the controls and both menu layouts. The tests apply the patches
+in a temporary directory and need no disc or Switch SDK.
 
 ## Credits and licence
 

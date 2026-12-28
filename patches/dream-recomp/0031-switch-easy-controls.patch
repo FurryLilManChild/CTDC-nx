@@ -1,0 +1,241 @@
+diff --git a/render/include/dream/render/port_menu.h b/render/include/dream/render/port_menu.h
+--- a/render/include/dream/render/port_menu.h
++++ b/render/include/dream/render/port_menu.h
+@@ -13,10 +13,17 @@
+
+ namespace dream::render {
+
++#ifdef __SWITCH__
++inline constexpr bool kSwitchLayout = true;
++#else
++inline constexpr bool kSwitchLayout = false;
++#endif
++
+ struct PortOptions {
+     bool show_fps = false;
+     // 0: the picture at its own 4:3, bars at the sides. 1: stretched to fill the screen.
+     int screen = 0;
++    bool easy_controls = kSwitchLayout;
+     int volume = 100;  // percent, 0 to 100 in steps of 10
+     // CPU clock in MHz the platform should ask for, 0 for the system's own. Only offered where
+     // the platform can set it (the Switch); elsewhere the row is hidden and the value kept.
+@@ -48,6 +55,7 @@
+     static PortOptions from_text(std::string_view text);
+     bool operator==(const PortOptions& o) const noexcept {
+         return show_fps == o.show_fps && screen == o.screen && volume == o.volume &&
++               easy_controls == o.easy_controls &&
+                cpu_mhz == o.cpu_mhz && gpu_mhz == o.gpu_mhz && mem_mhz == o.mem_mhz &&
+                translucency == o.translucency && scale == o.scale && pacing == o.pacing;
+     }
+@@ -92,6 +100,7 @@
+     enum Row : int {
+         kResume = 0,
+         kControls,
++        kEasyControls,
+         kFps,
+         kScreen,
+         kVolume,
+@@ -106,6 +115,8 @@
+         kRowCount
+     };
+     bool visible(int row) const {
++        if (row == kEasyControls)
++            return kSwitchLayout;
+         if (row == kSnapshot)
+             return show_snapshot;
+         if (row == kPacing)
+diff --git a/render/src/port_menu.cpp b/render/src/port_menu.cpp
+--- a/render/src/port_menu.cpp
++++ b/render/src/port_menu.cpp
+@@ -54,6 +54,8 @@
+     std::string s;
+     s += "SHOW_FPS=" + std::string(show_fps ? "1" : "0") + "\n";
+     s += "SCREEN=" + std::string(screen == 1 ? "stretch" : "4:3") + "\n";
++    if (kSwitchLayout)
++        s += "EASY_CONTROLS=" + std::string(easy_controls ? "1" : "0") + "\n";
+     s += "VOLUME=" + std::to_string(volume) + "\n";
+     s += "CPU_MHZ=" + std::to_string(cpu_mhz) + "\n";
+     s += "GPU_MHZ=" + std::to_string(gpu_mhz) + "\n";
+@@ -70,6 +72,8 @@
+
+ PortOptions PortOptions::from_text(std::string_view text) {
+     PortOptions o;
++    // Existing profiles used manual shifting. A fresh install has no file to parse.
++    o.easy_controls = false;
+     while (!text.empty()) {
+         const std::size_t nl = text.find('\n');
+         std::string_view line = trim(text.substr(0, nl));
+@@ -85,6 +89,8 @@
+             o.show_fps = v != 0;
+         else if (key == "SCREEN")
+             o.screen = value == "stretch" ? 1 : 0;
++        else if (kSwitchLayout && key == "EASY_CONTROLS" && (value == "0" || value == "1"))
++            o.easy_controls = value == "1";
+         else if (key == "VOLUME" && to_int(value, v))
+             o.volume = std::clamp(v / 10 * 10, 0, 100);
+         else if (key == "CPU_MHZ" && to_int(value, v))
+@@ -124,6 +130,9 @@
+ void PortMenu::adjust(int delta) {
+     const PortOptions before = options_;
+     switch (row_) {
++        case kEasyControls:
++            options_.easy_controls = !options_.easy_controls;
++            break;
+         case kFps:
+             options_.show_fps = !options_.show_fps;
+             break;
+@@ -243,6 +252,7 @@
+     };
+     row(kResume, "RESUME", "");
+     row(kControls, "CONTROLS", "");
++    row(kEasyControls, "EASY CONTROLS", options_.easy_controls ? "< ON >" : "< OFF >");
+     row(kFps, "SHOW FPS", options_.show_fps ? "< ON >" : "< OFF >");
+     row(kScreen, "SCREEN", options_.screen == 1 ? "< STRETCH >" : "< 4:3 >");
+     row(kVolume, "VOLUME", "< " + std::to_string(options_.volume) + "% >");
+@@ -264,7 +274,12 @@
+     row(kQuit, "QUIT GAME", "");
+
+     const TextStyle hint{kUiGrey, 0, s};
+-    draw_text(rgba, pitch, width, height, left, cy + card_h - line, help, hint);
++    const char* caption = help.c_str();
++    if (row_ == kEasyControls)
++        caption = "A OK  B BACK  ZR GAS  ZL BRAKE/REV";
++    if (row_ == kControls && options_.easy_controls)
++        caption = "TURN EASY CONTROLS OFF FOR REMAPS";
++    draw_text(rgba, pitch, width, height, left, cy + card_h - line, caption, hint);
+ }
+
+ }  // namespace dream::render
+diff --git a/render/tests/test_port_menu.cpp b/render/tests/test_port_menu.cpp
+--- a/render/tests/test_port_menu.cpp
++++ b/render/tests/test_port_menu.cpp
+@@ -34,13 +34,41 @@
+     CHECK(o.translucency == 3);  // absent: the default, per triangle (release 0.5.0)
+ }
+
++TEST_CASE("port menu: preserve saved settings and manual gears on upgrade") {
++    auto o = PortOptions::from_text("SCREEN=4:3\r\nVOLUME=70\nCPU_MHZ=1224\nSCALE=1.5\n");
++    CHECK(o.screen == 0);
++    CHECK_FALSE(o.easy_controls);
++    CHECK(o.volume == 70);
++    CHECK(o.cpu_mhz == 1224);
++    CHECK(o.scale == 150);
++    CHECK(PortOptions::from_text(o.to_text()) == o);
++    CHECK_FALSE(PortOptions::from_text("EASY_CONTROLS=junk\n").easy_controls);
++    CHECK(PortOptions::from_text("EASY_CONTROLS=1\r\n").easy_controls == kSwitchLayout);
++}
++
++TEST_CASE("port menu: Switch defaults and screen selection round-trip independently") {
++    PortOptions o;
++    CHECK(o.easy_controls == kSwitchLayout);
++    CHECK(o.screen == 0);
++    CHECK((o.to_text().find("EASY_CONTROLS=") != std::string::npos) == kSwitchLayout);
++    CHECK(PortOptions::from_text(o.to_text()) == o);
++    o.screen = 0;
++    CHECK(PortOptions::from_text(o.to_text()) == o);
++}
++
+ TEST_CASE("port menu: moving, changing and closing") {
+     PortMenu m;
+     PortOptions o;
+     m.open(o, /*can_set_clock=*/false);
+     CHECK(m.is_open());
+-    // Resume, Controls, FPS, Screen, Volume, Translucency, (CPU and GPU hidden), Quit.
+-    m.move(1);
++    m.move(1);  // CONTROLS
++    if (kSwitchLayout) {
++        m.move(1);  // EASY CONTROLS
++        CHECK(m.activate() == PortMenu::Action::None);
++        CHECK_FALSE(m.options().easy_controls);
++        CHECK(m.dirty());
++        CHECK(PortOptions::from_text(m.options().to_text()) == m.options());
++    }
+     m.move(1);  // SHOW FPS
+     CHECK(m.activate() == PortMenu::Action::None);
+     CHECK(m.options().show_fps);
+diff --git a/runtime/boot/boot_main.cpp b/runtime/boot/boot_main.cpp
+--- a/runtime/boot/boot_main.cpp
++++ b/runtime/boot/boot_main.cpp
+@@ -42,6 +42,9 @@
+ // SA-nx: called first thing on each helper thread the launcher starts ("aica"), so a platform can
+ // place it (the Switch pins it to a core). Null everywhere else.
+ void (*dream_port_on_thread)(const char* name) = nullptr;
++#ifdef CTDC_EASY_CONTROLS
++#include "easy_controls.h"
++#endif
+ #ifdef __SWITCH__
+ // The Switch's own main() (switch/src/switch_main.cpp) sets up Horizon and calls this on a
+ // thread with a stack big enough for the translated code.
+@@ -784,7 +787,7 @@
+     // the keyboard are both live and either can be rebound. The stick and the triggers are read as
+     // values rather than as flags: a real pad's travel reaches the guest, and a keyboard still
+     // produces the extremes it always did, because a digital source reads a full 1.0.
+-    void read_controls(dream::maple::ControllerState& pad) const {
++    void read_controls(dream::maple::ControllerState& pad) {
+         using dream::render::PadControl;
+         std::uint16_t held = 0;
+         if (window.pad_held(PadControl::Up))
+@@ -812,6 +815,15 @@
+                                             window.pad_value(PadControl::StickDown));
+         pad.ltrigger = dream::maple::trigger_byte(window.pad_value(PadControl::LeftTrigger));
+         pad.rtrigger = dream::maple::trigger_byte(window.pad_value(PadControl::RightTrigger));
++#ifdef CTDC_EASY_CONTROLS
++        if (options.easy_controls) {
++            using dream::render::vk::Control;
++            const ctdc::SwitchButtons keys{
++                window.held(Control::A), window.held(Control::B), window.held(Control::Start),
++                window.held(Control::LeftTrigger), window.held(Control::RightTrigger)};
++            easy.apply(pad, keys, ctdc::DrivingState::read(memory_));
++        }
++#endif
+     }
+
+     // --- the binding screen --------------------------------------------------------------------
+@@ -1050,6 +1062,10 @@
+
+     void pump_menu() {
+         using dream::render::vk::Control;
++#ifdef CTDC_EASY_CONTROLS
++        if (paused())
++            easy.overlay();
++#endif
+         if (port.is_open()) {
+             if (window.pressed(Control::Menu)) {
+                 close_port();
+@@ -1136,9 +1152,14 @@
+             std::printf("bindings changed for this run only: no file to save them in\n");
+             return;
+         }
+-        if (save_bindings())
++        if (save_bindings()) {
+             std::printf("bindings saved to %s\n", bindings_path.c_str());
+-        else
++#ifdef CTDC_EASY_CONTROLS
++            // Keep the selected layout even if this is the first file the player saves.
++            if (options.easy_controls)
++                save_options();
++#endif
++        } else
+             std::fprintf(stderr, "cannot write the bindings to %s\n", bindings_path.c_str());
+     }
+
+@@ -1158,6 +1179,9 @@
+         dream::render::Bindings b = dream::render::Bindings::defaults();
+         std::ifstream in(bindings_path, std::ios::binary);
+         if (!bindings_path.empty() && in) {
++            // Respect a bindings file from before Easy Controls. An explicit choice
++            // in the options file takes precedence when load_options runs next.
++            options.easy_controls = false;
+             const std::string text((std::istreambuf_iterator<char>(in)),
+                                    std::istreambuf_iterator<char>());
+             std::string warnings;
+@@ -1413,6 +1437,9 @@
+     // SA-nx: the port menu and its options.
+     dream::render::PortMenu port;
+     dream::render::PortOptions options;
++#ifdef CTDC_EASY_CONTROLS
++    ctdc::EasyControls easy;
++#endif
+     std::string options_path;
+     float* volume_out = nullptr;  // the sink's volume, once there is a sink
+     int applied_cpu_mhz = 0;

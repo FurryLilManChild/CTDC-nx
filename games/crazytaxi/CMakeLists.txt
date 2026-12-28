@@ -26,6 +26,9 @@ endif()
 # The Switch: Horizon's own main() around the launcher, and the NRO the homebrew menu runs.
 # switch/build.sh configures this with devkitPro's toolchain.
 if(NINTENDO_SWITCH)
+  # Only the Crazy Taxi launcher knows the USA V1.004 driving state.
+  target_include_directories(crazytaxi_boot PRIVATE ${CMAKE_SOURCE_DIR}/switch/src)
+  target_compile_definitions(crazytaxi_boot PRIVATE CTDC_EASY_CONTROLS)
   target_sources(crazytaxi_boot PRIVATE ${CMAKE_SOURCE_DIR}/switch/src/switch_main.cpp
     ${CMAKE_SOURCE_DIR}/switch/src/egl_stubs.c)
   target_link_libraries(crazytaxi_boot PRIVATE nx)
