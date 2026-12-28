@@ -54,7 +54,9 @@ work time, Crazy Box, options, saving and loading, and records.
 
 ## Playing
 
-- **Minus** opens the port menu, where you can change the controls and screen shape.
+- **Minus** opens the port menu. Use **Screen** to switch between **4:3** and **Stretch**.
+  Stretch fills the display horizontally and keeps the same camera view. New Switch
+  installations start with Stretch. Saved screen settings are preserved.
 - **Easy Controls** is on for new Switch installations. If you already have saved options
   or bindings, turn it on in the port menu. Use the game's default Dreamcast controller type.
   - **A** starts the game and confirms selections. **B** goes back. **Plus** pauses.

@@ -1,0 +1,24 @@
+diff --git a/render/include/dream/render/port_menu.h b/render/include/dream/render/port_menu.h
+--- a/render/include/dream/render/port_menu.h
++++ b/render/include/dream/render/port_menu.h
+@@ -22,7 +22,7 @@
+ struct PortOptions {
+     bool show_fps = false;
+     // 0: the picture at its own 4:3, bars at the sides. 1: stretched to fill the screen.
+-    int screen = 0;
++    int screen = kSwitchLayout ? 1 : 0;
+     bool easy_controls = kSwitchLayout;
+     int volume = 100;  // percent, 0 to 100 in steps of 10
+     // CPU clock in MHz the platform should ask for, 0 for the system's own. Only offered where
+diff --git a/render/tests/test_port_menu.cpp b/render/tests/test_port_menu.cpp
+--- a/render/tests/test_port_menu.cpp
++++ b/render/tests/test_port_menu.cpp
+@@ -49,7 +49,7 @@
+ TEST_CASE("port menu: Switch defaults and screen selection round-trip independently") {
+     PortOptions o;
+     CHECK(o.easy_controls == kSwitchLayout);
+-    CHECK(o.screen == 0);
++    CHECK(o.screen == (kSwitchLayout ? 1 : 0));
+     CHECK((o.to_text().find("EASY_CONTROLS=") != std::string::npos) == kSwitchLayout);
+     CHECK(PortOptions::from_text(o.to_text()) == o);
+     o.screen = 0;
